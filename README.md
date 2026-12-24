@@ -96,7 +96,7 @@ command works exactly as it does locally; only the `--uri` changes. Provision
 the database once with `database create`:
 
 ```sh
-export INFINO_API_KEY=sk-...
+export INFINO_API_KEY=inf_...
 infino database create --uri https://<host>/<database>
 infino row insert docs --uri https://<host>/<database> --file rows.ndjson --format ndjson
 infino bm25-search docs body "object storage" -k 10 --uri https://<host>/<database>
@@ -138,7 +138,7 @@ infino query "SELECT resource FROM logs LIMIT 1" --output json --expand-json | j
 
 ## Bulk and multi-file ingest
 
-`--from-parquet` and `ingest --file` accept a single file, a **directory** (all
+`--from-parquet` and `row insert --file` accept a single file, a **directory** (all
 `*.parquet` inside), a quoted **glob**, or several paths — so a dataset split
 across many Parquet files loads directly, no pre-combining needed:
 
