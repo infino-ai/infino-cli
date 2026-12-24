@@ -35,6 +35,11 @@ environment variable): `memory://`, `file://<path>`, `s3://<bucket>/<prefix>`,
 # Create a table and load its first rows (schema from YAML, body full-text indexed)
 infino table create docs --uri file://./data --schema schema.yaml --fts body --file seed.ndjson
 
+# Pick an analyzer and options per column, plus range and typed JSON paths
+infino table create events --uri file://./data --schema events.yaml --file events.ndjson \
+  --fts host:keyword --fts msg --fts-option msg:stemmer=english \
+  --fts doc:json_path --json-paths doc --range latency_ms
+
 # Add more rows
 infino row insert docs --uri file://./data --file more.ndjson --format ndjson
 
@@ -42,6 +47,12 @@ infino row insert docs --uri file://./data --file more.ndjson --format ndjson
 infino bm25-search docs body "object storage" -k 10 --uri file://./data
 infino query "SELECT id, body FROM docs LIMIT 10" --uri file://./data --output json
 ```
+
+The same indexes can be declared in the YAML schema instead, under an `index:`
+section next to `columns:` (format in
+[skills/infino-data/references/SCHEMA.md](skills/infino-data/references/SCHEMA.md)).
+Flags add to that section; a column declared in both for the same index is an
+error.
 
 ## Cloud storage and credentials
 
@@ -109,7 +120,7 @@ unreachable endpoint, rather than on the first query.
 
 | Command | What it does |
 |---|---|
-| `table create` | Create a table and load initial rows (`--from-parquet`, or `--schema` + `--file`; `--fts` / `--vector` indexes) |
+| `table create` | Create a table and load initial rows (`--from-parquet`, or `--schema` + `--file`; indexes via `--fts` / `--fts-option` / `--vector` / `--range` / `--json-paths` or the schema's `index:` section) |
 | `row insert` | Append rows from Parquet or NDJSON (files, a directory, a glob, or stdin) |
 | `bm25-search` | Ranked keyword (BM25) search |
 | `vector-search` | Vector similarity (kNN) search — bring your own query vector |
