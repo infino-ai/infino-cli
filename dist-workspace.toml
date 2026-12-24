@@ -35,3 +35,9 @@ install-updater = false
 publish-jobs = ["homebrew", "npm", "./publish-crates-io"]
 # Path that installers should place binaries in
 install-path = "CARGO_HOME"
+
+# dist's default runner for Apple Silicon is the macos-14 image, which GitHub
+# no longer serves: the job is refused at once ("not supported") and the
+# release publishes nothing. Pin the image the build runs on instead.
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
