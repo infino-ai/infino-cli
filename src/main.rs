@@ -416,7 +416,7 @@ fn run(cli: Cli) -> Result<()> {
                     .with_context(|| format!("creating table `{name}`"))?;
                 data::stream_parquet(&files, window, |batch| {
                     handle
-                        .append(batch)
+                        .append(batch, None)
                         .with_context(|| format!("loading initial rows into `{name}`"))
                 })?
             } else if let Some(yaml) = schema_path {
@@ -429,13 +429,13 @@ fn run(cli: Cli) -> Result<()> {
                         let files = data::resolve_inputs(&file)?;
                         data::stream_parquet(&files, window, |batch| {
                             handle
-                                .append(batch)
+                                .append(batch, None)
                                 .with_context(|| format!("loading initial rows into `{name}`"))
                         })?
                     }
                     Format::Ndjson => data::stream_ndjson(&file, table_schema, window, |batch| {
                         handle
-                            .append(batch)
+                            .append(batch, None)
                             .with_context(|| format!("loading initial rows into `{name}`"))
                     })?,
                 }
@@ -463,7 +463,7 @@ fn run(cli: Cli) -> Result<()> {
                     let files = data::resolve_inputs(&file)?;
                     data::stream_parquet(&files, window, |batch| {
                         handle
-                            .append(batch)
+                            .append(batch, None)
                             .with_context(|| format!("appending to `{table}`"))
                     })?
                 }
@@ -471,7 +471,7 @@ fn run(cli: Cli) -> Result<()> {
                     let schema = handle.schema();
                     data::stream_ndjson(&file, schema, window, |batch| {
                         handle
-                            .append(batch)
+                            .append(batch, None)
                             .with_context(|| format!("appending to `{table}`"))
                     })?
                 }

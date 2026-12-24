@@ -26,7 +26,7 @@ updates:
       # construction: this CLI hands back the engine's own RecordBatch and
       # SchemaRef, and those types only unify at a matching major (the reason
       # for the pin comment on both lines in Cargo.toml). The engine requires
-      # arrow ^58 as of 0.5.6, so an arrow 59 PR can only ever be red. Their
+      # arrow ^60 as of 1.4.0, so an arrow 61 PR can only ever be red. Their
       # majors move inside the engine's own bump, where CI can prove the types
       # still unify, which is why only the major is ignored here: patches and
       # minors within the engine's major still come through normally.
