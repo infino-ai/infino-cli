@@ -134,6 +134,8 @@ unreachable endpoint, rather than on the first query.
 | `row update` / `row delete` | Change or remove rows matching a `--where` SQL predicate |
 | `table optimize` | Compact a table |
 | `table gc` | Reclaim orphaned storage objects (maintenance; requires durable storage) |
+| `table staleness` | Report whether any full-text index was written by an older engine, and what a reindex would cost (writes nothing) |
+| `table reindex` | Repair those indexes (`--mode auto\|rewrite\|reanalyze`; `--plan` lists the superfiles it would repair without rewriting) |
 | `skills install` | Install the bundled agent skills for Claude Code / Cursor |
 
 Run `infino <command> --help` for full flags. Output format is `--output
