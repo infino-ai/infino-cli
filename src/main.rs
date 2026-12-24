@@ -24,6 +24,7 @@ use tracing_subscriber::EnvFilter;
 use crate::{
     data::Format,
     output::{OutputFormat, render},
+    schema::IndexFlags,
     search::{Bm25Args, CountArgs, ExactMatchArgs, HybridArgs, TokenMatchArgs, VectorArgs},
     skills::SkillsCommand,
 };
@@ -190,7 +191,11 @@ enum TableCommand {
         /// inside), or a quoted glob (e.g. `'data/*.parquet'`).
         #[arg(long, num_args = 1.., conflicts_with = "schema")]
         from_parquet: Vec<PathBuf>,
-        /// YAML schema (a list of `{name, type, nullable?}`); pair with `--file`.
+        /// YAML schema: a list of `{name, type, nullable?}`, or a map with
+        /// that list under `columns:` and an optional `index:` section
+        /// (`fts`, `vector`, `range`, `json_paths`). Pair with `--file`. The
+        /// index flags add to the `index:` section; a column declared in
+        /// both for the same index is refused.
         #[arg(long)]
         schema: Option<PathBuf>,
         /// Initial rows to load (required with `--schema`). Repeatable; `-` or
@@ -200,13 +205,8 @@ enum TableCommand {
         /// Encoding of `--file`.
         #[arg(long, value_enum, default_value = "ndjson")]
         format: Format,
-        /// Mark a column as full-text (BM25) indexed (repeatable).
-        #[arg(long)]
-        fts: Vec<String>,
-        /// Mark a column as vector indexed (repeatable). IVF centroid count
-        /// is derived from the data at build time, not declared here.
-        #[arg(long, value_name = "COL:DIM:METRIC")]
-        vector: Vec<String>,
+        #[command(flatten)]
+        index: IndexFlags,
     },
     /// Remove a table and reclaim its storage.
     ///
@@ -398,13 +398,20 @@ fn run(cli: Cli) -> Result<()> {
                     schema: schema_path,
                     file,
                     format,
-                    fts,
-                    vector,
+                    index,
                 },
         } => {
+            // Parse the YAML before connecting so a bad index section fails fast.
+            let (yaml_schema, yaml_index) = match schema_path {
+                Some(path) => {
+                    let (table_schema, index) = schema::schema_from_yaml(&path)?;
+                    (Some(table_schema), index)
+                }
+                None => (None, Default::default()),
+            };
+            let spec = schema::index_spec(&index, yaml_index)?;
             let conn = open(&opts, &cli.uri)?;
             let window = window_bytes(cli.batch_size_mb, cli.uri.as_deref());
-            let spec = schema::index_spec(&fts, &vector)?;
 
             // Stream rows into the new table in windows so a large input never
             // has to fit in memory. Each window is one append == one commit.
@@ -419,8 +426,7 @@ fn run(cli: Cli) -> Result<()> {
                         .append(batch, None)
                         .with_context(|| format!("loading initial rows into `{name}`"))
                 })?
-            } else if let Some(yaml) = schema_path {
-                let table_schema = schema::schema_from_yaml(&yaml)?;
+            } else if let Some(table_schema) = yaml_schema {
                 let handle = conn
                     .create_table(&name, table_schema.clone(), spec)
                     .with_context(|| format!("creating table `{name}`"))?;
@@ -836,5 +842,41 @@ mod tests {
             dbg.contains("sk-test") && dbg.contains("validate: true"),
             "api key and validate should be set, got {dbg}"
         );
+    }
+
+    #[test]
+    fn table_create_takes_every_index_flag() {
+        let cli = Cli::try_parse_from([
+            "infino",
+            "table",
+            "create",
+            "t",
+            "--schema",
+            "s.yaml",
+            "--fts",
+            "body",
+            "--fts",
+            "doc:json_path",
+            "--fts-option",
+            "body:bm25=1.2,0.75",
+            "--vector",
+            "embedding:4:cosine",
+            "--range",
+            "price",
+            "--json-paths",
+            "doc:512",
+        ])
+        .expect("parse");
+        let Command::Table {
+            command: TableCommand::Create { index, .. },
+        } = cli.command
+        else {
+            panic!("not table create");
+        };
+        assert_eq!(index.fts, ["body", "doc:json_path"]);
+        assert_eq!(index.fts_option, ["body:bm25=1.2,0.75"]);
+        assert_eq!(index.vector, ["embedding:4:cosine"]);
+        assert_eq!(index.range, ["price"]);
+        assert_eq!(index.json_paths, ["doc:512"]);
     }
 }

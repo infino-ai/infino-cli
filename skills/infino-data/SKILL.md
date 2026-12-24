@@ -22,10 +22,29 @@ infino table create docs --uri <uri> --schema schema.yaml --file seed.ndjson \
     --fts body --vector embedding:384:cosine
 ```
 
-- `--fts <col>` — full-text (BM25) index (the column must be `large_utf8`).
-- `--vector <col:dim:metric>` — vector index; metric is `cosine`,
+- `--fts <col>[:analyzer]`: full-text (BM25) index (the column must be
+  `large_utf8`). Analyzers: `standard` (default), `keyword` (whole value,
+  exact case, for `exact-match`), `pattern`, `split_by_non_alpha` (logs) and
+  `json_path` (a column of JSON documents).
+- `--fts-option <col>:<key>=<value>`: an option on an `--fts` column, one per
+  flag: `stopwords=none|english`, `stemmer=none|english`, `positions=true`
+  (needed for phrase queries), `stored=false` (index-only), `bm25=K1,B`.
+- `--vector <col:dim:metric>`: vector index; metric is `cosine`,
   `l2sq`, or `negdot`. IVF centroid count is derived from the data at build
   time, not declared here.
+- `--range <col>`: range index on an integer, float, date or timestamp column.
+- `--json-paths <col>[:cap]`: store a JSON column's paths as typed columns
+  (default cap 1024), so `json_get_int(doc, 'a') > 1` reads typed values.
+
+The same indexes can live in the YAML schema's `index:` section (see
+[references/SCHEMA.md](references/SCHEMA.md)). Flags add to it; a column
+declared in both for the same index is an error.
+
+```
+# JSON documents: path search plus typed paths
+infino table create events --uri <uri> --schema schema.yaml --file seed.ndjson \
+    --fts doc:json_path --json-paths doc --fts host:keyword
+```
 
 ## Load more rows
 
