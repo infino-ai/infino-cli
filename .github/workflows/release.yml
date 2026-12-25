@@ -389,3 +389,12 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      # HAND-EDITED: release-on-merge creates the Release with --latest=false,
+      # so `releases/latest/download/...` (the shell installer URL) keeps
+      # serving the previous release until this one has every artifact. Mark
+      # it latest only now, after the uploads and every publish job.
+      - name: Mark the release as latest
+        if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease }}
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --latest

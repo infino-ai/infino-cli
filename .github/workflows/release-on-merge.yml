@@ -64,4 +64,4 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$SHA" \
-            --title "$tag" --generate-notes
+            --title "$tag" --generate-notes --latest=false
