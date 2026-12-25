@@ -179,6 +179,7 @@ infino sync tickets --uri https://<host>/<database> --dry-run
   `--no-embed` builds none.
 - `--json-mode promote|paths` sets how a column of JSON documents is stored.
 - `--if-exists refuse|append|replace` sets what happens when the table exists.
+  On a terminal, `replace` asks before it runs; `--yes` skips the question.
 - `--dry-run` runs every check the load is accepted by and writes nothing.
 - Without `--table`, one table is loaded per folder under the source, and
   `load` answers with a plan id; follow it with `load plan-status <id>`.
