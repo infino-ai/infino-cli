@@ -1,6 +1,6 @@
 ---
 name: infino-data
-description: Use this skill when the user wants to create an infino table or change its data from the terminal — table create, row insert, row update, row delete, table optimize, table gc, table staleness, table reindex. Covers schema definition, indexes, and row loading.
+description: Use this skill when the user wants to create an infino table or change its data from the terminal — table create, row insert, row update, row delete, table optimize, table gc, table staleness, table reindex, load, sync. Covers schema definition, indexes, and row loading.
 version: 0.1.0
 ---
 
@@ -131,6 +131,29 @@ current; `rewrite` fixes layout only; `reanalyze` re-tokenizes stored text and
 is expensive. A reindex is idempotent: run it again if `held_by_another_run` is
 non-zero. Both commands need durable storage and print rows, so `--output json`
 works.
+
+## Server-side loads (Infino Cloud only)
+
+For large data already in a bucket, have the service load it instead of
+streaming it through `row insert`. Needs an `https://<host>/<database>` URI;
+local and object-storage URIs are refused.
+
+```
+infino load --uri <uri> --bucket exports --prefix tickets/ --table tickets \
+    --format ndjson --fts body --embed vec:title,body --dry-run   # check first
+infino load --uri <uri> --bucket exports --prefix tickets/ --table tickets --format ndjson
+infino load status tickets --uri <uri>        # poll until the load has ended
+infino load cancel tickets --uri <uri>        # stop it, or clear an ended record
+infino sync tickets --uri <uri> [--dry-run]   # re-sync a table loaded with sync
+```
+
+- `--prefix` alone reads from the database's own storage.
+- Without `--table`, one table per folder is loaded and the answer carries a
+  plan id: follow it with `infino load plan-status <id>`.
+- Pass `--if-exists refuse` unless the user asks otherwise. Use `append` to add
+  to a table; use `replace` only when the user explicitly asks to replace the
+  table.
+- Output is always the service's JSON.
 
 See [references/SCHEMA.md](references/SCHEMA.md) for the YAML schema format and
 column types.

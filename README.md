@@ -155,6 +155,38 @@ comes from `--uri` / `INFINO_URI`, then the same profile. In CI and other
 automation, keep using `INFINO_API_KEY` from your secret store; `login` is for
 interactive machines.
 
+### Server-side loads
+
+On Infino Cloud, `load` asks the service to read files straight from storage
+and write them into a table, so the data never passes through your machine.
+The source is your own bucket (`--bucket`, with an optional `--prefix`), on the
+same cloud as the service, or a prefix in the database's own storage
+(`--prefix` alone). Every answer is printed as the service's JSON.
+
+```sh
+infino load --uri https://<host>/<database> --bucket exports --prefix tickets/2026/ \
+    --table tickets --format ndjson --fts body --fts host:keyword --embed vec:title,body
+infino load status tickets --uri https://<host>/<database>
+infino load cancel tickets --uri https://<host>/<database>
+infino sync tickets --uri https://<host>/<database> --dry-run
+```
+
+- `--format`: `parquet` (default), `orc`, `ndjson`, `csv`, `iceberg`, `delta`,
+  `elasticsearch_snapshot` or `auto`.
+- `--fts COL[:ANALYZER]` (repeatable) picks the full-text indexes; every text
+  column is indexed when unset, and `--no-fts` builds none.
+- `--embed COL:SRC1,SRC2` builds an embedding column from text columns;
+  `--no-embed` builds none.
+- `--json-mode promote|paths` sets how a column of JSON documents is stored.
+- `--if-exists refuse|append|replace` sets what happens when the table exists.
+- `--dry-run` runs every check the load is accepted by and writes nothing.
+- Without `--table`, one table is loaded per folder under the source, and
+  `load` answers with a plan id; follow it with `load plan-status <id>`.
+
+`sync TABLE` brings a table loaded with sync back in line with its source now.
+`load` and `sync` refuse a local or object-storage `--uri` before connecting;
+to load local files use `table create` or `row insert`.
+
 ## Commands
 
 | Command | What it does |
@@ -175,6 +207,8 @@ interactive machines.
 | `table gc` | Reclaim orphaned storage objects (maintenance; requires durable storage) |
 | `table staleness` | Report whether any full-text index was written by an older engine, and what a reindex would cost (writes nothing) |
 | `table reindex` | Repair those indexes (`--mode auto\|rewrite\|reanalyze`; `--plan` lists the superfiles it would repair without rewriting) |
+| `load` / `load status` / `load cancel` / `load plan-status` | Infino Cloud only: start a server-side load from a bucket or the database's storage, and follow it |
+| `sync` | Infino Cloud only: bring a table loaded with sync back in line with its source |
 | `skills install` | Install the bundled agent skills for Claude Code / Cursor |
 | `login` / `logout` / `whoami` | Save, remove, or show the API key and default URI for a named profile |
 

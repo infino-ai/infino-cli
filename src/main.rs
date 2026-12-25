@@ -7,6 +7,7 @@
 mod confirm;
 mod data;
 mod errors;
+mod load;
 mod output;
 mod predicate;
 mod profile;
@@ -156,6 +157,19 @@ enum Command {
     ExactMatch(ExactMatchArgs),
     /// Count rows matching a keyword query, without fetching them.
     Count(CountArgs),
+    /// Infino Cloud only: load files from a bucket or the database's storage
+    /// into a table (`load --bucket ... --table ...`), or follow a load
+    /// (`load status`, `load cancel`, `load plan-status`).
+    Load(load::LoadArgs),
+    /// Infino Cloud only: bring a table loaded with sync back in line with its
+    /// source now.
+    Sync {
+        /// Table name.
+        table: String,
+        /// Report the files that changed and apply nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Install or check the bundled agent skills (Claude Code / Cursor).
     Skills {
         #[command(subcommand)]
@@ -412,6 +426,14 @@ fn run(mut cli: Cli) -> Result<()> {
             conn.create_database()
                 .context("failed to create database")?;
             println!("database ready");
+        }
+        Command::Load(args) => {
+            load::require_cloud("load", is_hosted(cli.uri.as_deref()))?;
+            load::run(&open(&opts, &cli.uri)?, &args)?;
+        }
+        Command::Sync { table, dry_run } => {
+            load::require_cloud("sync", is_hosted(cli.uri.as_deref()))?;
+            load::sync(&open(&opts, &cli.uri)?, &table, dry_run)?;
         }
         Command::Table {
             command: TableCommand::Ls,
