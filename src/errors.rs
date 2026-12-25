@@ -143,11 +143,26 @@ pub fn json_requested<I: IntoIterator<Item = String>>(args: I) -> bool {
     false
 }
 
-/// The one-line message of a clap error, without its `error: ` prefix.
+/// The message of a clap error on one line, without its `error: ` prefix.
+///
+/// clap puts the specifics on indented lines under the first one (the missing
+/// `<TABLE>`, the `[possible values: ...]`), so the whole first paragraph is
+/// kept, its detail lines joined with ", ". The usage and tips after the blank
+/// line are dropped; the hint already points at `--help`.
 pub fn clap_message(err: &clap::Error) -> String {
     let text = err.to_string();
-    let line = text.lines().next().unwrap_or_default();
-    line.strip_prefix("error: ").unwrap_or(line).to_string()
+    let mut lines = text
+        .lines()
+        .take_while(|l| !l.trim().is_empty())
+        .map(str::trim);
+    let first = lines.next().unwrap_or_default();
+    let first = first.strip_prefix("error: ").unwrap_or(first);
+    let details: Vec<&str> = lines.collect();
+    if details.is_empty() {
+        first.to_string()
+    } else {
+        format!("{first} {}", details.join(", "))
+    }
 }
 
 #[cfg(test)]
@@ -229,5 +244,34 @@ mod tests {
         assert!(json_requested(args("infino --output=json bogus")));
         assert!(!json_requested(args("infino table ls --output csv")));
         assert!(!json_requested(args("infino query -- --output json")));
+    }
+
+    #[test]
+    fn clap_messages_keep_their_details_on_one_line() {
+        use clap::{Arg, Command};
+        let cmd = || {
+            Command::new("infino")
+                .arg(Arg::new("table").value_name("TABLE").required(true))
+                .arg(Arg::new("other").value_name("OTHER").required(true))
+                .arg(
+                    Arg::new("output")
+                        .long("output")
+                        .value_parser(["table", "json"]),
+                )
+        };
+        let message = |args: &[&str]| clap_message(&cmd().try_get_matches_from(args).unwrap_err());
+
+        assert_eq!(
+            message(&["infino"]),
+            "the following required arguments were not provided: <TABLE>, <OTHER>"
+        );
+        assert_eq!(
+            message(&["infino", "t", "o", "--output", "xml"]),
+            "invalid value 'xml' for '--output <output>' [possible values: table, json]"
+        );
+        assert_eq!(
+            message(&["infino", "t", "o", "--bogus"]),
+            "unexpected argument '--bogus' found"
+        );
     }
 }

@@ -521,9 +521,9 @@ fn run(mut cli: Cli) -> Result<()> {
                 let files = data::resolve_inputs(&from_parquet)?;
                 let table_schema = data::parquet_schema(&files[0])?;
                 let handle = conn
-                    .create_table(&name, table_schema, spec)
+                    .create_table(&name, table_schema.clone(), spec)
                     .with_context(|| format!("creating table `{name}`"))?;
-                data::stream_parquet(&files, window, |batch| {
+                data::stream_parquet(&files, &table_schema, window, |batch| {
                     handle
                         .append(batch, None)
                         .with_context(|| format!("loading initial rows into `{name}`"))
@@ -535,7 +535,7 @@ fn run(mut cli: Cli) -> Result<()> {
                 match format {
                     Format::Parquet => {
                         let files = data::resolve_inputs(&file)?;
-                        data::stream_parquet(&files, window, |batch| {
+                        data::stream_parquet(&files, &table_schema, window, |batch| {
                             handle
                                 .append(batch, None)
                                 .with_context(|| format!("loading initial rows into `{name}`"))
@@ -569,7 +569,7 @@ fn run(mut cli: Cli) -> Result<()> {
             let appended = match format {
                 Format::Parquet => {
                     let files = data::resolve_inputs(&file)?;
-                    data::stream_parquet(&files, window, |batch| {
+                    data::stream_parquet(&files, &handle.schema(), window, |batch| {
                         handle
                             .append(batch, None)
                             .with_context(|| format!("appending to `{table}`"))
