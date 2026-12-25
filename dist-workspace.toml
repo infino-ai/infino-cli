@@ -41,3 +41,7 @@ install-path = "CARGO_HOME"
 # release publishes nothing. Pin the image the build runs on instead.
 [dist.github-custom-runners]
 aarch64-apple-darwin = "macos-15"
+# The Intel runner is slow and scarce: it took 70 to 90 minutes a release while
+# every other target took under 40, and no channel publishes until all targets
+# finish. Rust cross-compiles x86_64-apple-darwin on the Apple Silicon image.
+x86_64-apple-darwin = "macos-15"
