@@ -9,6 +9,7 @@ mod data;
 mod errors;
 mod output;
 mod predicate;
+mod profile;
 mod reindex;
 mod schema;
 mod search;
@@ -63,6 +64,12 @@ struct Cli {
     /// bearer credential. Ignored by local backends.
     #[arg(long, global = true, env = "INFINO_API_KEY", hide_env_values = true)]
     api_key: Option<String>,
+
+    /// Saved profile to use (see `infino login`). Defaults to the config
+    /// file's `default_profile`. `--api-key` / `INFINO_API_KEY` and `--uri` /
+    /// `INFINO_URI` still take precedence over the profile's values.
+    #[arg(long, global = true, env = "INFINO_PROFILE")]
+    profile: Option<String>,
 
     /// Probe the storage backend at connect so bad credentials or an
     /// unreachable endpoint fail immediately, not on the first query.
@@ -154,6 +161,13 @@ enum Command {
         #[command(subcommand)]
         command: SkillsCommand,
     },
+    /// Save an API key (and optional `--uri`) to a profile. Reads the key from
+    /// a hidden prompt, or from stdin when piped: `echo $KEY | infino login`.
+    Login,
+    /// Remove a saved profile and its key.
+    Logout,
+    /// Show the active profile, where the key came from, and the URI.
+    Whoami,
 
     // Pre-0.6 flat names. Kept so an old invocation names its replacement
     // instead of falling out as an unrecognised subcommand.
@@ -365,10 +379,23 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<()> {
+fn run(mut cli: Cli) -> Result<()> {
     if cli.expand_json && cli.output != OutputFormat::Json {
         bail!("--expand-json applies to --output json only");
     }
+    match cli.command {
+        Command::Login => {
+            return profile::login(cli.profile.as_deref(), cli.uri.as_deref());
+        }
+        Command::Logout => return profile::logout(cli.profile.as_deref()),
+        _ => {}
+    }
+    let auth = profile::resolve_for_command(cli.profile.as_deref(), cli.api_key, cli.uri)?;
+    if let Command::Whoami = cli.command {
+        return profile::whoami(&auth, cli.output == OutputFormat::Json);
+    }
+    cli.api_key = auth.api_key;
+    cli.uri = auth.uri;
     let opts = connect_options(
         &cli.storage_option,
         cli.api_key.as_deref(),
@@ -675,6 +702,7 @@ fn run(cli: Cli) -> Result<()> {
             render(cli.output, cli.expand_json, &[rows])?;
         }
         Command::Skills { command } => skills::run(&command)?,
+        Command::Login | Command::Logout | Command::Whoami => unreachable!("handled above"),
         Command::Tables(_) => bail!(renamed("tables", "table ls")),
         Command::CreateTable(_) => bail!(renamed("create-table", "table create")),
         Command::DropTable(_) => bail!(renamed("drop-table", "table rm")),

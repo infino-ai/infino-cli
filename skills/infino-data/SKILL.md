@@ -19,6 +19,20 @@ All commands take `--uri` (or `INFINO_URI`).
 - Pass `--yes` on `table rm`, `table gc`, `row update` and `row delete`.
   On a terminal they ask before changing anything; `--yes` skips that.
 
+## Authenticating to the hosted service
+
+- In CI or any non-interactive run, set `INFINO_API_KEY` from the secret store.
+- On a workstation, the user may have run `infino login` (key saved to
+  `~/.config/infino/config.toml`). Then `--uri` can be omitted if the profile
+  has one; `--profile <name>` (or `INFINO_PROFILE`) picks another profile.
+- Run `infino whoami --output json` to see which profile, key source
+  (`flag`, `env` or `profile`) and URI are in effect. It prints a masked key.
+- Never pass the key on the command line yourself, and never print it. To
+  save one, pipe it: `printf %s "$KEY" | infino login --uri <uri>`.
+- Precedence: `--api-key`, then `INFINO_API_KEY`, then the selected profile,
+  then the default profile. `login` itself reads the key only from the prompt
+  or stdin, never from `--api-key` or `INFINO_API_KEY`.
+
 ## Create a table (and seed it)
 
 A table is durable only after its first commit, so `table create` loads initial
