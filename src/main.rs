@@ -4,7 +4,9 @@
 //! the public `infino` API, mirroring the Node/Python SDK surface. Read and
 //! query commands render Arrow rows.
 
+mod confirm;
 mod data;
+mod errors;
 mod output;
 mod predicate;
 mod reindex;
@@ -12,7 +14,7 @@ mod schema;
 mod search;
 mod skills;
 
-use std::{io::stderr, path::PathBuf, time::Duration};
+use std::{io::stderr, path::PathBuf, process::ExitCode, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
@@ -23,7 +25,9 @@ use infino::{
 use tracing_subscriber::EnvFilter;
 
 use crate::{
+    confirm::confirm,
     data::Format,
+    errors::{Kind, cli_error},
     output::{OutputFormat, render},
     schema::IndexFlags,
     search::{Bm25Args, CountArgs, ExactMatchArgs, HybridArgs, TokenMatchArgs, VectorArgs},
@@ -74,6 +78,12 @@ struct Cli {
     /// depth, so the output pipes straight into `jq`.
     #[arg(long, global = true)]
     expand_json: bool,
+
+    /// Skip the confirmation that `table rm`, `table gc`, `row update` and
+    /// `row delete` ask for on a terminal. Runs without a terminal (scripts,
+    /// agents, CI) are never asked; `--yes` is the explicit form for them.
+    #[arg(long, short = 'y', global = true)]
+    yes: bool,
 
     /// Ingest window size in MiB. Bulk ingest (`create-table` / `ingest`) is
     /// streamed and committed in chunks of about this size, so peak memory is
@@ -327,7 +337,7 @@ enum DatabaseCommand {
     Create,
 }
 
-fn main() -> Result<()> {
+fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
@@ -336,7 +346,23 @@ fn main() -> Result<()> {
         .with_writer(stderr)
         .init();
 
-    run(Cli::parse())
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        // Help and version are not errors; clap prints them and exits 0.
+        Err(e) if e.use_stderr() && errors::json_requested(std::env::args()) => {
+            eprintln!(
+                "{}",
+                errors::json_error(Kind::Usage, &errors::clap_message(&e))
+            );
+            return ExitCode::from(Kind::Usage.code());
+        }
+        Err(e) => e.exit(),
+    };
+    let json = cli.output == OutputFormat::Json;
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => ExitCode::from(errors::report(&err, json)),
+    }
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -524,6 +550,10 @@ fn run(cli: Cli) -> Result<()> {
             let expr = predicate::parse(&handle, &predicate)?;
             let rows = data::read_rows(Some(&set_file), set_format, handle.schema())?;
             let batch = data::concat(rows)?;
+            confirm(
+                &format!("Replace the rows matching `{predicate}` in `{table}`?"),
+                cli.yes,
+            )?;
             let stats = handle
                 .update(expr, &batch)
                 .with_context(|| format!("updating `{table}`"))?;
@@ -534,6 +564,10 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let handle = open_table(&opts, &cli.uri, &table)?;
             let expr = predicate::parse(&handle, &predicate)?;
+            confirm(
+                &format!("Delete the rows matching `{predicate}` from `{table}`?"),
+                cli.yes,
+            )?;
             let stats = handle
                 .delete(expr)
                 .with_context(|| format!("deleting from `{table}`"))?;
@@ -552,8 +586,17 @@ fn run(cli: Cli) -> Result<()> {
             // whose whole purpose is removing things, that reads as "done".
             let existing = conn.list_tables().context("listing tables")?;
             if !existing.iter().any(|t| t == &table) {
-                bail!("no table `{table}` at this location");
+                return Err(cli_error(
+                    Kind::NotFound,
+                    format!("no table `{table}` at this location"),
+                ));
             }
+            let question = if keep_storage {
+                format!("Remove table `{table}` from the catalog (its storage is kept)?")
+            } else {
+                format!("Remove table `{table}` and delete its storage?")
+            };
+            confirm(&question, cli.yes)?;
             conn.drop_table(&table, !keep_storage)
                 .with_context(|| format!("dropping table `{table}`"))?;
             if keep_storage {
@@ -570,6 +613,12 @@ fn run(cli: Cli) -> Result<()> {
                 },
         } => {
             let handle = open_table(&opts, &cli.uri, &table)?;
+            confirm(
+                &format!(
+                    "Delete orphaned storage objects of `{table}` older than {older_than_secs}s?"
+                ),
+                cli.yes,
+            )?;
             let report = handle
                 .gc(Duration::from_secs_f64(older_than_secs.max(0.0)))
                 .with_context(|| format!("gc on `{table}`"))?;

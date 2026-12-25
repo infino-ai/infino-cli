@@ -8,6 +8,17 @@ version: 0.1.0
 
 All commands take `--uri` (or `INFINO_URI`).
 
+## Running unattended
+
+- Pass `--output json`. A failure then prints one JSON object to stderr,
+  `{"error": {"kind": "...", "message": "...", "hint": "..."}}`, and leaves
+  stdout empty.
+- Check the exit code: `0` ok, `1` general, `2` usage, `3` not found,
+  `4` auth (key or credentials refused), `5` conflict (name taken or a
+  concurrent writer; retry), `6` aborted at a confirmation.
+- Pass `--yes` on `table rm`, `table gc`, `row update` and `row delete`.
+  On a terminal they ask before changing anything; `--yes` skips that.
+
 ## Create a table (and seed it)
 
 A table is durable only after its first commit, so `table create` loads initial
