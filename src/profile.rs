@@ -116,8 +116,13 @@ pub fn save(config: &Config) -> Result<PathBuf> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let text = toml::to_string(config).context("could not serialize the config")?;
-    std::io::Write::write_all(&mut options.open(&tmp)?, text.as_bytes())
+    let mut file = options
+        .open(&tmp)
         .with_context(|| format!("could not write {}", tmp.display()))?;
+    std::io::Write::write_all(&mut file, text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .with_context(|| format!("could not write {}", tmp.display()))?;
+    drop(file);
     fs::rename(&tmp, &path).with_context(|| format!("could not write {}", path.display()))?;
     Ok(path)
 }
@@ -158,15 +163,21 @@ pub fn resolve(
     })
 }
 
-/// Resolve credentials for an ordinary command. Skips the config file when
-/// the flags or env vars already supply everything, so existing invocations
-/// behave exactly as before even with an unreadable config.
+/// Resolve credentials for an ordinary command. Skips the config file when no
+/// profile is named and the flags or env vars already supply what the run
+/// needs: a key and a URI, or a local (non-hosted) URI, which needs no key.
+/// Existing invocations then behave exactly as before, even with a broken
+/// config.
 pub fn resolve_for_command(
     profile_flag: Option<&str>,
     cli_key: Option<String>,
     cli_uri: Option<String>,
 ) -> Result<Resolved> {
-    let config = if profile_flag.is_none() && cli_key.is_some() && cli_uri.is_some() {
+    let local_uri = cli_uri
+        .as_deref()
+        .is_some_and(|u| !u.starts_with("https://") && !u.starts_with("http://"));
+    let config = if profile_flag.is_none() && cli_uri.is_some() && (cli_key.is_some() || local_uri)
+    {
         Config::default()
     } else {
         load()?
@@ -186,15 +197,15 @@ pub fn mask(key: &str) -> String {
     format!("{prefix}…{tail}")
 }
 
-/// Read the key: the `--api-key` / env value if given, else a hidden prompt
-/// on a terminal, else the first line of stdin.
-fn read_key(cli_key: Option<&str>) -> Result<String> {
-    let key = match cli_key {
-        Some(k) => k.to_owned(),
-        None if std::io::stdin().is_terminal() => {
+/// Read the key to save: a hidden prompt on a terminal, else stdin. Never the
+/// `--api-key` flag or `INFINO_API_KEY`, so an exported key can't silently
+/// replace the one being saved.
+fn read_key() -> Result<String> {
+    let key = match () {
+        () if std::io::stdin().is_terminal() => {
             rpassword::prompt_password("API key: ").context("could not read the API key")?
         }
-        None => {
+        () => {
             let mut buf = String::new();
             std::io::stdin()
                 .read_to_string(&mut buf)
@@ -210,9 +221,9 @@ fn read_key(cli_key: Option<&str>) -> Result<String> {
 }
 
 /// `infino login`.
-pub fn login(profile_flag: Option<&str>, uri: Option<&str>, cli_key: Option<&str>) -> Result<()> {
+pub fn login(profile_flag: Option<&str>, uri: Option<&str>) -> Result<()> {
     let name = profile_flag.unwrap_or(DEFAULT_PROFILE);
-    let key = read_key(cli_key)?;
+    let key = read_key()?;
 
     let note = match uri {
         Some(u) if u.starts_with("https://") || u.starts_with("http://") => {

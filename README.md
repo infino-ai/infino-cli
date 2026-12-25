@@ -120,7 +120,9 @@ unreachable endpoint, rather than on the first query.
 
 On a workstation, save the key once instead of exporting it in every shell.
 `login` reads the key from a hidden prompt, or from stdin when piped; it never
-takes the key as an argument, so it stays out of your shell history. With a
+takes the key as an argument, so it stays out of your shell history, and it
+ignores `--api-key` and `INFINO_API_KEY`, so an exported key can't replace the
+one you are saving. With a
 hosted `--uri` the key is checked against the service before it is saved, and
 the URI becomes the profile's default:
 

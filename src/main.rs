@@ -385,8 +385,7 @@ fn run(mut cli: Cli) -> Result<()> {
     }
     match cli.command {
         Command::Login => {
-            let (profile, uri, key) = (cli.profile, cli.uri, cli.api_key);
-            return profile::login(profile.as_deref(), uri.as_deref(), key.as_deref());
+            return profile::login(cli.profile.as_deref(), cli.uri.as_deref());
         }
         Command::Logout => return profile::logout(cli.profile.as_deref()),
         _ => {}

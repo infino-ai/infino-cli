@@ -173,6 +173,27 @@ fn unknown_profile_is_a_clear_error() {
 }
 
 #[test]
+fn login_saves_the_piped_key_not_an_exported_one() {
+    let home = TempDir::new().unwrap();
+    let env = [("INFINO_API_KEY", "inf_FAKEexportedkey9999")];
+    ok(&run(home.path(), &["login"], &env, FAKE_KEY));
+    let text = std::fs::read_to_string(config_file(home.path())).unwrap();
+    assert!(text.contains(FAKE_KEY), "{text}");
+    assert!(!text.contains("inf_FAKEexportedkey9999"), "{text}");
+}
+
+#[test]
+fn a_broken_config_does_not_stop_a_local_run() {
+    let home = TempDir::new().unwrap();
+    let file = config_file(home.path());
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "default_profile = \"missing\"\n").unwrap();
+    let uri = format!("file://{}", home.path().join("data").display());
+    let out = ok(&run(home.path(), &["table", "ls", "--uri", &uri], &[], ""));
+    assert!(out.contains("(no tables)"), "{out}");
+}
+
+#[test]
 fn empty_stdin_is_refused() {
     let home = TempDir::new().unwrap();
     let out = run(home.path(), &["login"], &[], "\n");
