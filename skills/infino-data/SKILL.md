@@ -1,6 +1,6 @@
 ---
 name: infino-data
-description: Use this skill when the user wants to create an infino table or change its data from the terminal — table create, row insert, row update, row delete, table optimize, table gc. Covers schema definition, indexes, and row loading.
+description: Use this skill when the user wants to create an infino table or change its data from the terminal — table create, row insert, row update, row delete, table optimize, table gc, table staleness, table reindex. Covers schema definition, indexes, and row loading.
 version: 0.1.0
 ---
 
@@ -79,6 +79,33 @@ concurrent reader or writer is never raced.
 ```
 infino table gc docs --uri <uri> [--older-than-secs N]
 ```
+
+## Reindex after an engine upgrade
+
+A table keeps working after an upgrade, but superfiles an older engine wrote
+can carry an older index layout or terms from an older text analysis. Nothing
+migrates them automatically. Check first; it writes nothing:
+
+```
+infino table staleness docs --uri <uri>
+```
+
+`current` is `true` when a reindex would do nothing. Otherwise
+`needing_rewrite` and `awaiting_reanalysis` count the superfiles behind, and
+`bytes_to_rewrite` sizes the cheap repair. `unrepairable_columns` names
+index-only columns (`stored=false`) that only a re-ingest can fix.
+
+```
+infino table reindex docs --uri <uri> --plan                 # list what would be repaired
+infino table reindex docs --uri <uri>                        # repair (--mode auto)
+infino table reindex docs --uri <uri> --mode rewrite         # layout only, cheap
+```
+
+`--mode auto` (default) gives each superfile the cheapest repair that makes it
+current; `rewrite` fixes layout only; `reanalyze` re-tokenizes stored text and
+is expensive. A reindex is idempotent: run it again if `held_by_another_run` is
+non-zero. Both commands need durable storage and print rows, so `--output json`
+works.
 
 See [references/SCHEMA.md](references/SCHEMA.md) for the YAML schema format and
 column types.

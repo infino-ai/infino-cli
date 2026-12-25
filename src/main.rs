@@ -7,6 +7,7 @@
 mod data;
 mod output;
 mod predicate;
+mod reindex;
 mod schema;
 mod search;
 mod skills;
@@ -250,6 +251,32 @@ enum TableCommand {
         /// against racing readers or writers.
         #[arg(long, default_value_t = 0.0)]
         older_than_secs: f64,
+    },
+    /// Report whether any superfile's full-text index was written by an
+    /// older engine and what a reindex would cost. Writes nothing. Requires
+    /// durable storage.
+    Staleness {
+        /// Table name.
+        table: String,
+    },
+    /// Repair superfile full-text indexes an older engine wrote. Idempotent;
+    /// a current table is left alone. Requires durable storage.
+    Reindex {
+        /// Table name.
+        table: String,
+        /// How much to repair: `auto` gives each superfile the cheapest repair
+        /// that makes it current, `rewrite` fixes layout only, `reanalyze`
+        /// rebuilds terms from stored text.
+        #[arg(long, value_enum, default_value = "auto")]
+        mode: reindex::Mode,
+        /// List the superfiles a reindex would repair, and how, without
+        /// rewriting anything.
+        #[arg(long)]
+        plan: bool,
+        /// Take over another run's seal once it is this old, in milliseconds.
+        /// Defaults to the table's compaction setting.
+        #[arg(long)]
+        stale_seal_timeout_ms: Option<u64>,
     },
 }
 
@@ -573,6 +600,31 @@ fn run(cli: Cli) -> Result<()> {
                 .with_context(|| format!("optimizing `{table}`"))?;
             println!("optimized `{table}`");
         }
+        Command::Table {
+            command: TableCommand::Staleness { table },
+        } => {
+            let handle = open_table(&opts, &cli.uri, &table)?;
+            let report = reindex::staleness(&handle, &table)?;
+            render(cli.output, cli.expand_json, &[report])?;
+        }
+        Command::Table {
+            command:
+                TableCommand::Reindex {
+                    table,
+                    mode,
+                    plan,
+                    stale_seal_timeout_ms,
+                },
+        } => {
+            let handle = open_table(&opts, &cli.uri, &table)?;
+            let reindex_opts = reindex::options(mode, stale_seal_timeout_ms);
+            let rows = if plan {
+                reindex::plan(&handle, &table, &reindex_opts)?
+            } else {
+                reindex::reindex(&handle, &table, &reindex_opts)?
+            };
+            render(cli.output, cli.expand_json, &[rows])?;
+        }
         Command::Skills { command } => skills::run(&command)?,
         Command::Tables(_) => bail!(renamed("tables", "table ls")),
         Command::CreateTable(_) => bail!(renamed("create-table", "table create")),
@@ -878,5 +930,52 @@ mod tests {
         assert_eq!(index.vector, ["embedding:4:cosine"]);
         assert_eq!(index.range, ["price"]);
         assert_eq!(index.json_paths, ["doc:512"]);
+    }
+
+    #[test]
+    fn table_reindex_parses_mode_plan_and_seal_timeout() {
+        let cli = Cli::try_parse_from([
+            "infino",
+            "table",
+            "reindex",
+            "docs",
+            "--mode",
+            "rewrite",
+            "--plan",
+            "--stale-seal-timeout-ms",
+            "1000",
+        ])
+        .expect("parse");
+        let Command::Table {
+            command:
+                TableCommand::Reindex {
+                    table,
+                    mode,
+                    plan,
+                    stale_seal_timeout_ms,
+                },
+        } = cli.command
+        else {
+            panic!("not table reindex");
+        };
+        assert_eq!(table, "docs");
+        assert_eq!(mode, reindex::Mode::Rewrite);
+        assert!(plan);
+        assert_eq!(stale_seal_timeout_ms, Some(1000));
+
+        let Command::Table {
+            command: TableCommand::Reindex { mode, plan, .. },
+        } = Cli::try_parse_from(["infino", "table", "reindex", "docs"])
+            .expect("parse")
+            .command
+        else {
+            panic!("not table reindex");
+        };
+        assert_eq!(mode, reindex::Mode::Auto);
+        assert!(!plan);
+        assert!(
+            Cli::try_parse_from(["infino", "table", "reindex", "docs", "--mode", "x"]).is_err()
+        );
+        assert!(Cli::try_parse_from(["infino", "table", "staleness", "docs"]).is_ok());
     }
 }
