@@ -168,6 +168,120 @@ fn usage_errors_are_exit_two_and_json_when_asked() {
 }
 
 #[test]
+fn json_usage_error_names_the_missing_argument() {
+    let out = infino(&["table", "describe", "--output", "json"], "");
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert_eq!(
+        json_error(&out)["error"]["message"],
+        "the following required arguments were not provided: <TABLE>"
+    );
+}
+
+/// Write `(id, body)` rows to a Parquet file with `body` as plain `string`
+/// (Arrow `Utf8`), the type most Parquet writers produce.
+fn write_utf8_parquet(path: &std::path::Path, rows: &[(i64, &str)]) {
+    use std::sync::Arc;
+
+    use arrow::{
+        array::{Int64Array, RecordBatch, StringArray},
+        datatypes::{DataType, Field, Schema},
+    };
+    use parquet::arrow::ArrowWriter;
+
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Int64, false),
+        Field::new("body", DataType::Utf8, false),
+    ]));
+    let batch = RecordBatch::try_new(
+        schema.clone(),
+        vec![
+            Arc::new(Int64Array::from_iter_values(rows.iter().map(|r| r.0))),
+            Arc::new(StringArray::from_iter_values(rows.iter().map(|r| r.1))),
+        ],
+    )
+    .unwrap();
+    let mut writer =
+        ArrowWriter::try_new(std::fs::File::create(path).unwrap(), schema, None).unwrap();
+    writer.write(&batch).unwrap();
+    writer.close().unwrap();
+}
+
+#[test]
+fn string_parquet_columns_are_full_text_searchable() {
+    let (dir, uri) = location("utf8-parquet");
+    let first = dir.join("first.parquet");
+    write_utf8_parquet(&first, &[(1, "the quick brown fox"), (2, "a lazy dog")]);
+    let out = infino(
+        &[
+            "table",
+            "create",
+            "docs",
+            "--uri",
+            &uri,
+            "--from-parquet",
+            first.to_str().unwrap(),
+            "--fts",
+            "body",
+        ],
+        "",
+    );
+    assert!(out.status.success(), "create: {out:?}");
+
+    let ids = |term: &str| {
+        let out = infino(
+            &[
+                "bm25-search",
+                "docs",
+                "body",
+                term,
+                "--fields",
+                "id",
+                "--output",
+                "json",
+                "--uri",
+                &uri,
+            ],
+            "",
+        );
+        assert!(out.status.success(), "search {term}: {out:?}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let rows: Vec<Value> = text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .flat_map(|l| match serde_json::from_str::<Value>(l).unwrap() {
+                Value::Array(rows) => rows,
+                row => vec![row],
+            })
+            .collect();
+        rows.iter()
+            .map(|r| r["id"].as_i64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("fox"), [1]);
+
+    // A second `string` file appends to the now `large_utf8` table.
+    let second = dir.join("second.parquet");
+    write_utf8_parquet(&second, &[(3, "another fox appears")]);
+    let out = infino(
+        &[
+            "row",
+            "insert",
+            "docs",
+            "--file",
+            second.to_str().unwrap(),
+            "--uri",
+            &uri,
+        ],
+        "",
+    );
+    assert!(out.status.success(), "insert: {out:?}");
+    let mut found = ids("fox");
+    found.sort();
+    assert_eq!(found, [1, 3]);
+    assert_eq!(ids("appears"), [3]);
+}
+
+#[test]
 fn destructive_commands_run_unattended_without_a_terminal() {
     let (dir, uri) = seeded("unattended");
     let count = |uri: &str| {

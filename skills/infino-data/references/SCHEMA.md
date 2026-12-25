@@ -27,7 +27,9 @@ creation.
 ## Inferring the schema from Parquet (`--from-parquet`)
 
 `--from-parquet seed.parquet` takes the schema from the file's Arrow schema **and**
-loads that file as the initial rows — no YAML needed.
+loads that file as the initial rows — no YAML needed. Parquet `string` columns
+become `large_utf8`, so any of them can take `--fts`. `row insert --file` casts
+a Parquet file's string columns to the table's string type the same way.
 
 ## Indexes
 
