@@ -149,6 +149,35 @@ depth, so it pipes straight into `jq`:
 infino query "SELECT resource FROM logs LIMIT 1" --output json --expand-json | jq .resource
 ```
 
+## Confirmations
+
+`table rm`, `table gc`, `row update` and `row delete` ask before they change
+anything when run on a terminal, and default to no. Pass `--yes` (or `-y`) to
+skip the question. Without a terminal (scripts, agents, CI) nothing is asked and
+the command runs as before; `--yes` is still the explicit form to use there.
+
+## Errors and exit codes
+
+| Exit code | Kind | Meaning |
+|---|---|---|
+| 0 | | Success |
+| 1 | `general` | Any other failure |
+| 2 | `usage` | Bad arguments or flags |
+| 3 | `not_found` | The table or database does not exist |
+| 4 | `auth` | The API key or storage credentials were refused (401/403) |
+| 5 | `conflict` | The name is already taken, or a concurrent writer won the race |
+| 6 | `aborted` | A confirmation was answered no; nothing changed |
+
+With `--output json`, a failure writes exactly one JSON object to stderr and
+nothing to stdout:
+
+```json
+{"error":{"kind":"not_found","message":"no table `nope` at this location","hint":"run `infino table ls` to see the tables at this location"}}
+```
+
+`hint` is present only when there is one. With `table` or `csv` output, errors
+stay human-readable text.
+
 ## Bulk and multi-file ingest
 
 `--from-parquet` and `row insert --file` accept a single file, a **directory** (all
