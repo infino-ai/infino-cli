@@ -16,7 +16,8 @@ All commands take `--uri` (or `INFINO_URI`).
 - Check the exit code: `0` ok, `1` general, `2` usage, `3` not found,
   `4` auth (key or credentials refused), `5` conflict (name taken or a
   concurrent writer; retry), `6` aborted at a confirmation.
-- Pass `--yes` on `table rm`, `table gc`, `row update` and `row delete`.
+- Pass `--yes` on `table rm`, `table gc`, `row update`, `row delete` and
+  `load --if-exists replace`.
   On a terminal they ask before changing anything; `--yes` skips that.
 
 ## Authenticating to the hosted service

@@ -151,6 +151,19 @@ pub fn require_cloud(command: &str, hosted: bool) -> Result<()> {
     Ok(())
 }
 
+/// The question to confirm before a load that would replace a table: a real
+/// (not dry-run) `load --if-exists replace`. `None` for anything else.
+pub fn replace_question(args: &LoadArgs) -> Option<String> {
+    let start = &args.start;
+    if args.command.is_some() || start.dry_run || start.if_exists.as_deref() != Some("replace") {
+        return None;
+    }
+    Some(match &start.table {
+        Some(table) => format!("Replace table `{table}` with this load?"),
+        None => "Replace every table this load writes?".to_owned(),
+    })
+}
+
 /// Run a `load` command against a hosted connection.
 pub fn run(conn: &Connection, args: &LoadArgs) -> Result<()> {
     match &args.command {
@@ -208,6 +221,34 @@ mod tests {
 
     fn body(a: &StartArgs) -> Value {
         serde_json::to_value(request(a).expect("request")).expect("json")
+    }
+
+    #[test]
+    fn only_a_real_replace_load_asks_first() {
+        let load = |f: fn(&mut StartArgs)| LoadArgs {
+            command: None,
+            start: args(f),
+        };
+        let replace = load(|a| {
+            a.if_exists = Some("replace".into());
+            a.table = Some("tickets".into());
+        });
+        assert_eq!(
+            replace_question(&replace).as_deref(),
+            Some("Replace table `tickets` with this load?")
+        );
+        let every = load(|a| a.if_exists = Some("replace".into()));
+        assert!(replace_question(&every).unwrap().contains("every table"));
+        let dry = load(|a| {
+            a.if_exists = Some("replace".into());
+            a.dry_run = true;
+        });
+        assert_eq!(replace_question(&dry), None);
+        assert_eq!(
+            replace_question(&load(|a| a.if_exists = Some("append".into()))),
+            None
+        );
+        assert_eq!(replace_question(&load(|_| {})), None);
     }
 
     #[test]

@@ -429,6 +429,9 @@ fn run(mut cli: Cli) -> Result<()> {
         }
         Command::Load(args) => {
             load::require_cloud("load", is_hosted(cli.uri.as_deref()))?;
+            if let Some(question) = load::replace_question(&args) {
+                confirm(&question, cli.yes)?;
+            }
             load::run(&open(&opts, &cli.uri)?, &args)?;
         }
         Command::Sync { table, dry_run } => {
