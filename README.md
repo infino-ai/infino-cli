@@ -116,6 +116,43 @@ infino bm25-search docs body "object storage" -k 10 --uri https://<host>/<databa
 Add `--validate` to any command to fail fast at connect on bad credentials or an
 unreachable endpoint, rather than on the first query.
 
+### Saving a key with `login`
+
+On a workstation, save the key once instead of exporting it in every shell.
+`login` reads the key from a hidden prompt, or from stdin when piped; it never
+takes the key as an argument, so it stays out of your shell history. With a
+hosted `--uri` the key is checked against the service before it is saved, and
+the URI becomes the profile's default:
+
+```sh
+infino login --uri https://<host>/<database>        # prompts for the key
+echo "$KEY" | infino login --profile staging --uri https://<host>/<other>
+infino table ls                                      # uses the default profile
+infino table ls --profile staging                    # or INFINO_PROFILE=staging
+infino whoami                                        # profile, key source, uri, masked key
+infino logout --profile staging
+```
+
+Profiles are stored in `$XDG_CONFIG_HOME/infino/config.toml` (or
+`~/.config/infino/config.toml`) on every OS, with mode 0600:
+
+```toml
+default_profile = "default"
+
+[profiles.default]
+api_key = "inf_..."
+uri = "https://<host>/<database>"
+
+[profiles.staging]
+api_key = "inf_..."
+```
+
+The key in effect comes from, highest first: `--api-key`, `INFINO_API_KEY`, the
+profile named by `--profile` / `INFINO_PROFILE`, then `default_profile`. The URI
+comes from `--uri` / `INFINO_URI`, then the same profile. In CI and other
+automation, keep using `INFINO_API_KEY` from your secret store; `login` is for
+interactive machines.
+
 ## Commands
 
 | Command | What it does |
@@ -137,6 +174,7 @@ unreachable endpoint, rather than on the first query.
 | `table staleness` | Report whether any full-text index was written by an older engine, and what a reindex would cost (writes nothing) |
 | `table reindex` | Repair those indexes (`--mode auto\|rewrite\|reanalyze`; `--plan` lists the superfiles it would repair without rewriting) |
 | `skills install` | Install the bundled agent skills for Claude Code / Cursor |
+| `login` / `logout` / `whoami` | Save, remove, or show the API key and default URI for a named profile |
 
 Run `infino <command> --help` for full flags. Output format is `--output
 table` (default), `json`, or `csv`.
