@@ -2321,9 +2321,9 @@ dependencies = [
 
 [[package]]
 name = "infino"
-version = "1.4.0"
+version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46eb2b0d04433390cf5ea9e41aba74409f931cf65731bd703d540b226e77857c"
+checksum = "fd618db77d0af4a90218d2239a3e57d6ea5a286997a609d683697f6be6549a4b"
 dependencies = [
  "apache-avro",
  "arc-swap",
