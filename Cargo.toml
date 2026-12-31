@@ -43,7 +43,7 @@ glob = "0.3"
 # Reads and writes the `login` profiles file (`~/.config/infino/config.toml`).
 toml = "1.2.3"
 # Hidden API-key prompt for `login` when stdin is a terminal.
-rpassword = "7.5.5"
+rpassword = "8.0.0"
 
 # The profile that 'dist' will build with
 [profile.dist]
